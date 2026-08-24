@@ -10,15 +10,21 @@ use AATXT\App\AIProviders\Anthropic\AnthropicModelsRegistry;
 use AATXT\App\AIProviders\Anthropic\AnthropicResponse;
 use AATXT\App\AIProviders\Azure\AzureComputerVisionCaptionsResponse;
 use AATXT\App\AIProviders\Azure\AzureTranslator;
+use AATXT\App\AIProviders\Gemini\GeminiModelsRegistry;
+use AATXT\App\AIProviders\Gemini\GeminiResponse;
+use AATXT\App\AIProviders\OpenAI\OpenAIModelsRegistry;
 use AATXT\App\AIProviders\OpenAI\OpenAIVision;
 use AATXT\App\Configuration\AnthropicConfig;
 use AATXT\App\Configuration\AzureConfig;
+use AATXT\App\Configuration\GeminiConfig;
 use AATXT\App\Configuration\OpenAIConfig;
 use AATXT\App\Infrastructure\Cache\CacheInterface;
 use AATXT\App\Infrastructure\Cache\WordPressTransientCache;
 use AATXT\App\Infrastructure\Database\ErrorLogSchema;
 use AATXT\App\Infrastructure\Http\HttpClientInterface;
+use AATXT\App\Infrastructure\Http\ImageFetcherInterface;
 use AATXT\App\Infrastructure\Http\WordPressHttpClient;
+use AATXT\App\Infrastructure\Http\WordPressImageFetcher;
 use AATXT\App\Infrastructure\Repositories\ConfigRepositoryInterface;
 use AATXT\App\Infrastructure\Repositories\ErrorLogRepository;
 use AATXT\App\Infrastructure\Repositories\ErrorLogRepositoryInterface;
@@ -27,6 +33,7 @@ use AATXT\App\Logging\DBLogger;
 use AATXT\App\Services\AltTextGeneratorFactory;
 use AATXT\App\Services\ConfigBasedGeneratorFactory;
 use AATXT\App\Services\AltTextService;
+use AATXT\App\Services\ContentAltTextEnricher;
 use AATXT\App\Utilities\AssetsManager;
 use AATXT\App\AIProviders\Decorators\DecoratorBuilder;
 use AATXT\App\AltTextGeneratorAi;
@@ -142,6 +149,10 @@ final class Container
             // Maps HttpClientInterface to WordPress HTTP client implementation
             HttpClientInterface::class => \AATXT\Vendor\DI\create(WordPressHttpClient::class),
 
+            // Image fetcher abstraction
+            // Reads image bytes for providers that require inline (base64) image data
+            ImageFetcherInterface::class => \AATXT\Vendor\DI\create(WordPressImageFetcher::class),
+
             // Cache abstraction
             // Maps CacheInterface to the WordPress Transients API
             CacheInterface::class => \AATXT\Vendor\DI\create(WordPressTransientCache::class),
@@ -153,6 +164,26 @@ final class Container
                     $container->get(HttpClientInterface::class),
                     $container->get(CacheInterface::class),
                     PluginOptions::apiKeyAnthropic()
+                );
+            },
+
+            // OpenAI Models Registry
+            // Fetches the available OpenAI models from the OpenAI API, with caching
+            OpenAIModelsRegistry::class => function ($container) {
+                return new OpenAIModelsRegistry(
+                    $container->get(HttpClientInterface::class),
+                    $container->get(CacheInterface::class),
+                    PluginOptions::apiKeyOpenAI()
+                );
+            },
+
+            // Gemini Models Registry
+            // Fetches the available Gemini models from the Google API, with caching
+            GeminiModelsRegistry::class => function ($container) {
+                return new GeminiModelsRegistry(
+                    $container->get(HttpClientInterface::class),
+                    $container->get(CacheInterface::class),
+                    PluginOptions::apiKeyGemini()
                 );
             },
 
@@ -176,6 +207,16 @@ final class Container
                 );
             },
 
+            // Gemini Configuration
+            // Factory that reads configuration from WordPress options
+            GeminiConfig::class => function () {
+                return new GeminiConfig(
+                    PluginOptions::apiKeyGemini(),
+                    PluginOptions::geminiPrompt(),
+                    PluginOptions::geminiModel()
+                );
+            },
+
             // Azure Configuration
             // Factory that reads configuration from WordPress options
             // Includes both Computer Vision and Translator settings
@@ -193,11 +234,13 @@ final class Container
             },
 
             // OpenAI Vision Provider
-            // Automatically injects HttpClientInterface and OpenAIConfig
+            // Automatically injects HttpClientInterface, OpenAIConfig and the models registry
+            // (the registry powers the runtime fallback when the configured model is unavailable)
             OpenAIVision::class => \AATXT\Vendor\DI\create(OpenAIVision::class)
                 ->constructor(
                     \AATXT\Vendor\DI\get(HttpClientInterface::class),
-                    \AATXT\Vendor\DI\get(OpenAIConfig::class)
+                    \AATXT\Vendor\DI\get(OpenAIConfig::class),
+                    \AATXT\Vendor\DI\get(OpenAIModelsRegistry::class)
                 ),
 
             // Anthropic Claude Provider
@@ -208,6 +251,18 @@ final class Container
                     \AATXT\Vendor\DI\get(HttpClientInterface::class),
                     \AATXT\Vendor\DI\get(AnthropicConfig::class),
                     \AATXT\Vendor\DI\get(AnthropicModelsRegistry::class)
+                ),
+
+            // Google Gemini Provider
+            // Automatically injects HttpClientInterface, GeminiConfig, the image fetcher
+            // (the Interactions API only accepts inline base64 image data) and the models
+            // registry (which powers the runtime fallback when the configured model is unavailable)
+            GeminiResponse::class => \AATXT\Vendor\DI\create(GeminiResponse::class)
+                ->constructor(
+                    \AATXT\Vendor\DI\get(HttpClientInterface::class),
+                    \AATXT\Vendor\DI\get(GeminiConfig::class),
+                    \AATXT\Vendor\DI\get(ImageFetcherInterface::class),
+                    \AATXT\Vendor\DI\get(GeminiModelsRegistry::class)
                 ),
 
             // Azure Translator
@@ -250,6 +305,15 @@ final class Container
                     ->build();
             },
 
+            // Decorated Gemini Provider
+            // Applies cleaning and validation decorators
+            'gemini.decorated' => function ($container) {
+                return DecoratorBuilder::wrap($container->get(GeminiResponse::class))
+                    ->withCleaning()
+                    ->withValidation(false)
+                    ->build();
+            },
+
             // Decorated Azure Provider
             // Applies cleaning and validation decorators
             // Note: Azure has built-in translation, so cleaning is important
@@ -282,6 +346,16 @@ final class Container
                     function () use ($container) {
                         return AltTextGeneratorAi::make(
                             $container->get('anthropic.decorated')
+                        );
+                    }
+                );
+
+                // Register Gemini generator (decorated)
+                $factory->register(
+                    Constants::AATXT_OPTION_TYPOLOGY_CHOICE_GEMINI,
+                    function () use ($container) {
+                        return AltTextGeneratorAi::make(
+                            $container->get('gemini.decorated')
                         );
                     }
                 );
@@ -373,6 +447,11 @@ final class Container
                     $container->get(EventDispatcherInterface::class)
                 );
             },
+
+            // Content Alt Text Enricher
+            // Fills missing alt text on <img> tags in rendered post content
+            // by resolving each image against the media library (the_content filter)
+            ContentAltTextEnricher::class => \AATXT\Vendor\DI\create(ContentAltTextEnricher::class),
 
             // Assets Manager
             // Handles Vite manifest loading for versioned assets

@@ -1,6 +1,7 @@
 <?php
 
-declare (strict_types=1);
+declare(strict_types=1);
+
 namespace AATXT\Vendor\DI;
 
 use AATXT\Vendor\DI\Definition\Definition;
@@ -27,6 +28,7 @@ use AATXT\Vendor\Invoker\ParameterResolver\DefaultValueResolver;
 use AATXT\Vendor\Invoker\ParameterResolver\NumericArrayResolver;
 use AATXT\Vendor\Invoker\ParameterResolver\ResolverChain;
 use AATXT\Vendor\Psr\Container\ContainerInterface;
+
 /**
  * Dependency Injection Container.
  *
@@ -41,39 +43,47 @@ class Container implements ContainerInterface, FactoryInterface, InvokerInterfac
      * @var array
      */
     protected $resolvedEntries = [];
+
     /**
      * @var MutableDefinitionSource
      */
     private $definitionSource;
+
     /**
      * @var DefinitionResolver
      */
     private $definitionResolver;
+
     /**
      * Map of definitions that are already fetched (local cache).
      *
      * @var (Definition|null)[]
      */
     private $fetchedDefinitions = [];
+
     /**
      * Array of entries being resolved. Used to avoid circular dependencies and infinite loops.
      * @var array
      */
     protected $entriesBeingResolved = [];
+
     /**
-     * @var \InvokerInterface|null
+     * @var InvokerInterface|null
      */
     private $invoker;
+
     /**
      * Container that wraps this container. If none, points to $this.
      *
      * @var ContainerInterface
      */
     protected $delegateContainer;
+
     /**
      * @var ProxyFactory
      */
     protected $proxyFactory;
+
     /**
      * Use `$container = new Container()` if you want a container with the default configuration.
      *
@@ -84,15 +94,26 @@ class Container implements ContainerInterface, FactoryInterface, InvokerInterfac
      *
      * @param ContainerInterface $wrapperContainer If the container is wrapped by another container.
      */
-    public function __construct(MutableDefinitionSource $definitionSource = null, ProxyFactory $proxyFactory = null, ContainerInterface $wrapperContainer = null)
-    {
+    public function __construct(
+        MutableDefinitionSource $definitionSource = null,
+        ProxyFactory $proxyFactory = null,
+        ContainerInterface $wrapperContainer = null
+    ) {
         $this->delegateContainer = $wrapperContainer ?: $this;
+
         $this->definitionSource = $definitionSource ?: $this->createDefaultDefinitionSource();
         $this->proxyFactory = $proxyFactory ?: new ProxyFactory(false);
         $this->definitionResolver = new ResolverDispatcher($this->delegateContainer, $this->proxyFactory);
+
         // Auto-register the container
-        $this->resolvedEntries = [self::class => $this, ContainerInterface::class => $this->delegateContainer, FactoryInterface::class => $this, InvokerInterface::class => $this];
+        $this->resolvedEntries = [
+            self::class => $this,
+            ContainerInterface::class => $this->delegateContainer,
+            FactoryInterface::class => $this,
+            InvokerInterface::class => $this,
+        ];
     }
+
     /**
      * Returns an entry of the container by its name.
      *
@@ -109,14 +130,19 @@ class Container implements ContainerInterface, FactoryInterface, InvokerInterfac
         if (isset($this->resolvedEntries[$name]) || array_key_exists($name, $this->resolvedEntries)) {
             return $this->resolvedEntries[$name];
         }
+
         $definition = $this->getDefinition($name);
-        if (!$definition) {
-            throw new NotFoundException("No entry or class found for '{$name}'");
+        if (! $definition) {
+            throw new NotFoundException("No entry or class found for '$name'");
         }
+
         $value = $this->resolveDefinition($definition);
+
         $this->resolvedEntries[$name] = $value;
+
         return $value;
     }
+
     /**
      * @param string $name
      *
@@ -128,8 +154,10 @@ class Container implements ContainerInterface, FactoryInterface, InvokerInterfac
         if (!array_key_exists($name, $this->fetchedDefinitions)) {
             $this->fetchedDefinitions[$name] = $this->definitionSource->getDefinition($name);
         }
+
         return $this->fetchedDefinitions[$name];
     }
+
     /**
      * Build an entry of the container by its name.
      *
@@ -151,19 +179,26 @@ class Container implements ContainerInterface, FactoryInterface, InvokerInterfac
      */
     public function make($name, array $parameters = [])
     {
-        if (!is_string($name)) {
-            throw new InvalidArgumentException(sprintf('The name parameter must be of type string, %s given', is_object($name) ? get_class($name) : gettype($name)));
+        if (! is_string($name)) {
+            throw new InvalidArgumentException(sprintf(
+                'The name parameter must be of type string, %s given',
+                is_object($name) ? get_class($name) : gettype($name)
+            ));
         }
+
         $definition = $this->getDefinition($name);
-        if (!$definition) {
+        if (! $definition) {
             // If the entry is already resolved we return it
             if (array_key_exists($name, $this->resolvedEntries)) {
                 return $this->resolvedEntries[$name];
             }
-            throw new NotFoundException("No entry or class found for '{$name}'");
+
+            throw new NotFoundException("No entry or class found for '$name'");
         }
+
         return $this->resolveDefinition($definition, $parameters);
     }
+
     /**
      * Test if the container can provide something for the given name.
      *
@@ -174,18 +209,25 @@ class Container implements ContainerInterface, FactoryInterface, InvokerInterfac
      */
     public function has($name)
     {
-        if (!is_string($name)) {
-            throw new InvalidArgumentException(sprintf('The name parameter must be of type string, %s given', is_object($name) ? get_class($name) : gettype($name)));
+        if (! is_string($name)) {
+            throw new InvalidArgumentException(sprintf(
+                'The name parameter must be of type string, %s given',
+                is_object($name) ? get_class($name) : gettype($name)
+            ));
         }
+
         if (array_key_exists($name, $this->resolvedEntries)) {
             return true;
         }
+
         $definition = $this->getDefinition($name);
         if ($definition === null) {
             return false;
         }
+
         return $this->definitionResolver->isResolvable($definition);
     }
+
     /**
      * Inject all dependencies on an existing instance.
      *
@@ -200,17 +242,26 @@ class Container implements ContainerInterface, FactoryInterface, InvokerInterfac
         if (!$instance) {
             return $instance;
         }
+
         $className = get_class($instance);
+
         // If the class is anonymous, don't cache its definition
         // Checking for anonymous classes is cleaner via Reflection, but also slower
-        $objectDefinition = false !== strpos($className, '@anonymous') ? $this->definitionSource->getDefinition($className) : $this->getDefinition($className);
-        if (!$objectDefinition instanceof ObjectDefinition) {
+        $objectDefinition = false !== strpos($className, '@anonymous')
+            ? $this->definitionSource->getDefinition($className)
+            : $this->getDefinition($className);
+
+        if (! $objectDefinition instanceof ObjectDefinition) {
             return $instance;
         }
+
         $definition = new InstanceDefinition($instance, $objectDefinition);
+
         $this->definitionResolver->resolve($definition);
+
         return $instance;
     }
+
     /**
      * Call the given function using the given parameters.
      *
@@ -219,7 +270,7 @@ class Container implements ContainerInterface, FactoryInterface, InvokerInterfac
      * @param callable $callable   Function to call.
      * @param array    $parameters Parameters to use. Can be indexed by the parameter names
      *                             or not indexed (same order as the parameters).
-     *                             The array can also contain DI definitions, e.g. \AATXT\Vendor\DI\get().
+     *                             The array can also contain DI definitions, e.g. AATXT\Vendor\DI\get().
      *
      * @return mixed Result of the function.
      */
@@ -227,6 +278,7 @@ class Container implements ContainerInterface, FactoryInterface, InvokerInterfac
     {
         return $this->getInvoker()->call($callable, $parameters);
     }
+
     /**
      * Define an object or a value in the container.
      *
@@ -240,6 +292,7 @@ class Container implements ContainerInterface, FactoryInterface, InvokerInterfac
         } elseif ($value instanceof \Closure) {
             $value = new FactoryDefinition($name, $value);
         }
+
         if ($value instanceof ValueDefinition) {
             $this->resolvedEntries[$name] = $value->getValue();
         } elseif ($value instanceof Definition) {
@@ -249,17 +302,23 @@ class Container implements ContainerInterface, FactoryInterface, InvokerInterfac
             $this->resolvedEntries[$name] = $value;
         }
     }
+
     /**
      * Get defined container entries.
      *
      * @return string[]
      */
-    public function getKnownEntryNames(): array
+    public function getKnownEntryNames() : array
     {
-        $entries = array_unique(array_merge(array_keys($this->definitionSource->getDefinitions()), array_keys($this->resolvedEntries)));
+        $entries = array_unique(array_merge(
+            array_keys($this->definitionSource->getDefinitions()),
+            array_keys($this->resolvedEntries)
+        ));
         sort($entries);
+
         return $entries;
     }
+
     /**
      * Get entry debug information.
      *
@@ -268,38 +327,46 @@ class Container implements ContainerInterface, FactoryInterface, InvokerInterfac
      * @throws InvalidDefinition
      * @throws NotFoundException
      */
-    public function debugEntry(string $name): string
+    public function debugEntry(string $name) : string
     {
         $definition = $this->definitionSource->getDefinition($name);
         if ($definition instanceof Definition) {
             return (string) $definition;
         }
+
         if (array_key_exists($name, $this->resolvedEntries)) {
             return $this->getEntryType($this->resolvedEntries[$name]);
         }
-        throw new NotFoundException("No entry or class found for '{$name}'");
+
+        throw new NotFoundException("No entry or class found for '$name'");
     }
+
     /**
      * Get formatted entry type.
      *
      * @param mixed $entry
      */
-    private function getEntryType($entry): string
+    private function getEntryType($entry) : string
     {
         if (is_object($entry)) {
             return sprintf("Object (\n    class = %s\n)", get_class($entry));
         }
+
         if (is_array($entry)) {
             return preg_replace(['/^array \(/', '/\)$/'], ['[', ']'], var_export($entry, true));
         }
+
         if (is_string($entry)) {
             return sprintf('Value (\'%s\')', $entry);
         }
+
         if (is_bool($entry)) {
             return sprintf('Value (%s)', $entry === true ? 'true' : 'false');
         }
+
         return sprintf('Value (%s)', is_scalar($entry) ? $entry : ucfirst(gettype($entry)));
     }
+
     /**
      * Resolves a definition.
      *
@@ -311,41 +378,56 @@ class Container implements ContainerInterface, FactoryInterface, InvokerInterfac
     private function resolveDefinition(Definition $definition, array $parameters = [])
     {
         $entryName = $definition->getName();
+
         // Check if we are already getting this entry -> circular dependency
         if (isset($this->entriesBeingResolved[$entryName])) {
-            throw new DependencyException("Circular dependency detected while trying to resolve entry '{$entryName}'");
+            throw new DependencyException("Circular dependency detected while trying to resolve entry '$entryName'");
         }
         $this->entriesBeingResolved[$entryName] = true;
+
         // Resolve the definition
         try {
             $value = $this->definitionResolver->resolve($definition, $parameters);
         } finally {
             unset($this->entriesBeingResolved[$entryName]);
         }
+
         return $value;
     }
+
     protected function setDefinition(string $name, Definition $definition)
     {
         // Clear existing entry if it exists
         if (array_key_exists($name, $this->resolvedEntries)) {
             unset($this->resolvedEntries[$name]);
         }
-        $this->fetchedDefinitions = [];
-        // Completely clear this local cache
+        $this->fetchedDefinitions = []; // Completely clear this local cache
+
         $this->definitionSource->addDefinition($definition);
     }
-    private function getInvoker(): InvokerInterface
+
+    private function getInvoker() : InvokerInterface
     {
-        if (!$this->invoker) {
-            $parameterResolver = new ResolverChain([new DefinitionParameterResolver($this->definitionResolver), new NumericArrayResolver(), new AssociativeArrayResolver(), new DefaultValueResolver(), new TypeHintContainerResolver($this->delegateContainer)]);
+        if (! $this->invoker) {
+            $parameterResolver = new ResolverChain([
+                new DefinitionParameterResolver($this->definitionResolver),
+                new NumericArrayResolver,
+                new AssociativeArrayResolver,
+                new DefaultValueResolver,
+                new TypeHintContainerResolver($this->delegateContainer),
+            ]);
+
             $this->invoker = new Invoker($parameterResolver, $this);
         }
+
         return $this->invoker;
     }
-    private function createDefaultDefinitionSource(): SourceChain
+
+    private function createDefaultDefinitionSource() : SourceChain
     {
-        $source = new SourceChain([new ReflectionBasedAutowiring()]);
-        $source->setMutableDefinitionSource(new DefinitionArray([], new ReflectionBasedAutowiring()));
+        $source = new SourceChain([new ReflectionBasedAutowiring]);
+        $source->setMutableDefinitionSource(new DefinitionArray([], new ReflectionBasedAutowiring));
+
         return $source;
     }
 }

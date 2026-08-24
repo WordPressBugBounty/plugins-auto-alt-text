@@ -1,6 +1,7 @@
 <?php
 
-declare (strict_types=1);
+declare(strict_types=1);
+
 namespace AATXT\Vendor\DI\Definition\Source;
 
 use AATXT\Vendor\DI\Annotation\Inject;
@@ -21,6 +22,7 @@ use ReflectionNamedType;
 use ReflectionParameter;
 use ReflectionProperty;
 use UnexpectedValueException;
+
 /**
  * Provides DI definitions by reading annotations such as @ Inject and @ var annotations.
  *
@@ -35,33 +37,45 @@ class AnnotationBasedAutowiring implements DefinitionSource, Autowiring
      * @var Reader
      */
     private $annotationReader;
+
     /**
-     * @var \PhpDocReader
+     * @var PhpDocReader
      */
     private $phpDocReader;
+
     /**
      * @var bool
      */
     private $ignorePhpDocErrors;
+
     public function __construct($ignorePhpDocErrors = false)
     {
         $this->ignorePhpDocErrors = (bool) $ignorePhpDocErrors;
     }
+
     public function autowire(string $name, ObjectDefinition $definition = null)
     {
         $className = $definition ? $definition->getClassName() : $name;
+
         if (!class_exists($className) && !interface_exists($className)) {
             return $definition;
         }
+
         $definition = $definition ?: new ObjectDefinition($name);
+
         $class = new ReflectionClass($className);
+
         $this->readInjectableAnnotation($class, $definition);
+
         // Browse the class properties looking for annotated properties
         $this->readProperties($class, $definition);
+
         // Browse the object's methods looking for annotated methods
         $this->readMethods($class, $definition);
+
         return $definition;
     }
+
     /**
      * {@inheritdoc}
      * @throws InvalidAnnotation
@@ -71,13 +85,15 @@ class AnnotationBasedAutowiring implements DefinitionSource, Autowiring
     {
         return $this->autowire($name);
     }
+
     /**
      * Autowiring cannot guess all existing definitions.
      */
-    public function getDefinitions(): array
+    public function getDefinitions() : array
     {
         return [];
     }
+
     /**
      * Browse the class properties looking for annotated properties.
      */
@@ -89,6 +105,7 @@ class AnnotationBasedAutowiring implements DefinitionSource, Autowiring
             }
             $this->readProperty($property, $definition);
         }
+
         // Read also the *private* properties of the parent classes
         /** @noinspection PhpAssignmentInConditionInspection */
         while ($class = $class->getParentClass()) {
@@ -100,6 +117,7 @@ class AnnotationBasedAutowiring implements DefinitionSource, Autowiring
             }
         }
     }
+
     private function readProperty(ReflectionProperty $property, ObjectDefinition $definition, $classname = null)
     {
         // Look for @Inject annotation
@@ -107,17 +125,32 @@ class AnnotationBasedAutowiring implements DefinitionSource, Autowiring
         if (!$annotation instanceof Inject) {
             return;
         }
+
         // Try to @Inject("name") or look for @var content
         $entryName = $annotation->getName() ?: $this->getPhpDocReader()->getPropertyClass($property);
+
         // Try using PHP7.4 typed properties
-        if (\PHP_VERSION_ID > 70400 && $entryName === null && $property->getType() instanceof ReflectionNamedType && (class_exists($property->getType()->getName()) || interface_exists($property->getType()->getName()))) {
+        if (\PHP_VERSION_ID > 70400
+            && $entryName === null
+            && $property->getType() instanceof ReflectionNamedType
+            && (class_exists($property->getType()->getName()) || interface_exists($property->getType()->getName()))
+        ) {
             $entryName = $property->getType()->getName();
         }
+
         if ($entryName === null) {
-            throw new InvalidAnnotation(sprintf('@Inject found on property %s::%s but unable to guess what to inject, use a @var annotation', $property->getDeclaringClass()->getName(), $property->getName()));
+            throw new InvalidAnnotation(sprintf(
+                '@Inject found on property %s::%s but unable to guess what to inject, use a @var annotation',
+                $property->getDeclaringClass()->getName(),
+                $property->getName()
+            ));
         }
-        $definition->addPropertyInjection(new PropertyInjection($property->getName(), new Reference($entryName), $classname));
+
+        $definition->addPropertyInjection(
+            new PropertyInjection($property->getName(), new Reference($entryName), $classname)
+        );
     }
+
     /**
      * Browse the object's methods looking for annotated methods.
      */
@@ -128,10 +161,13 @@ class AnnotationBasedAutowiring implements DefinitionSource, Autowiring
             if ($method->isStatic()) {
                 continue;
             }
+
             $methodInjection = $this->getMethodInjection($method);
-            if (!$methodInjection) {
+
+            if (! $methodInjection) {
                 continue;
             }
+
             if ($method->isConstructor()) {
                 $objectDefinition->completeConstructorInjection($methodInjection);
             } else {
@@ -139,6 +175,7 @@ class AnnotationBasedAutowiring implements DefinitionSource, Autowiring
             }
         }
     }
+
     /**
      * @return MethodInjection|null
      */
@@ -148,25 +185,37 @@ class AnnotationBasedAutowiring implements DefinitionSource, Autowiring
         try {
             $annotation = $this->getAnnotationReader()->getMethodAnnotation($method, 'AATXT\Vendor\DI\Annotation\Inject');
         } catch (InvalidAnnotation $e) {
-            throw new InvalidAnnotation(sprintf('@Inject annotation on %s::%s is malformed. %s', $method->getDeclaringClass()->getName(), $method->getName(), $e->getMessage()), 0, $e);
+            throw new InvalidAnnotation(sprintf(
+                '@Inject annotation on %s::%s is malformed. %s',
+                $method->getDeclaringClass()->getName(),
+                $method->getName(),
+                $e->getMessage()
+            ), 0, $e);
         }
+
         // @Inject on constructor is implicit
-        if (!($annotation || $method->isConstructor())) {
+        if (! ($annotation || $method->isConstructor())) {
             return null;
         }
+
         $annotationParameters = $annotation instanceof Inject ? $annotation->getParameters() : [];
+
         $parameters = [];
         foreach ($method->getParameters() as $index => $parameter) {
             $entryName = $this->getMethodParameter($index, $parameter, $annotationParameters);
+
             if ($entryName !== null) {
                 $parameters[$index] = new Reference($entryName);
             }
         }
+
         if ($method->isConstructor()) {
             return MethodInjection::constructor($parameters);
         }
+
         return new MethodInjection($method->getName(), $parameters);
     }
+
     /**
      * @param int                 $parameterIndex
      *
@@ -181,18 +230,22 @@ class AnnotationBasedAutowiring implements DefinitionSource, Autowiring
         if (isset($annotationParameters[$parameter->getName()])) {
             return $annotationParameters[$parameter->getName()];
         }
+
         // Skip optional parameters if not explicitly defined
         if ($parameter->isOptional()) {
             return null;
         }
+
         // Try to use the type-hinting
         $parameterType = $parameter->getType();
         if ($parameterType && $parameterType instanceof ReflectionNamedType && !$parameterType->isBuiltin()) {
             return $parameterType->getName();
         }
+
         // Last resort, look for @param tag
         return $this->getPhpDocReader()->getParameterClass($parameter);
     }
+
     /**
      * @return Reader The annotation reader
      */
@@ -203,29 +256,40 @@ class AnnotationBasedAutowiring implements DefinitionSource, Autowiring
             $this->annotationReader = new SimpleAnnotationReader();
             $this->annotationReader->addNamespace('AATXT\Vendor\DI\Annotation');
         }
+
         return $this->annotationReader;
     }
+
     /**
-     * @return \PhpDocReader
+     * @return PhpDocReader
      */
     private function getPhpDocReader()
     {
         if ($this->phpDocReader === null) {
             $this->phpDocReader = new PhpDocReader($this->ignorePhpDocErrors);
         }
+
         return $this->phpDocReader;
     }
+
     private function readInjectableAnnotation(ReflectionClass $class, ObjectDefinition $definition)
     {
         try {
             /** @var Injectable|null $annotation */
-            $annotation = $this->getAnnotationReader()->getClassAnnotation($class, 'AATXT\Vendor\DI\Annotation\Injectable');
+            $annotation = $this->getAnnotationReader()
+                ->getClassAnnotation($class, 'AATXT\Vendor\DI\Annotation\Injectable');
         } catch (UnexpectedValueException $e) {
-            throw new InvalidAnnotation(sprintf('Error while reading @Injectable on %s: %s', $class->getName(), $e->getMessage()), 0, $e);
+            throw new InvalidAnnotation(sprintf(
+                'Error while reading @Injectable on %s: %s',
+                $class->getName(),
+                $e->getMessage()
+            ), 0, $e);
         }
-        if (!$annotation) {
+
+        if (! $annotation) {
             return;
         }
+
         if ($annotation->isLazy() !== null) {
             $definition->setLazy($annotation->isLazy());
         }

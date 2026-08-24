@@ -2,9 +2,9 @@
   'root' => 
   array (
     'name' => 'valeriomonti/auto-alt-text',
-    'pretty_version' => 'v2.8.2',
-    'version' => '2.8.2.0',
-    'reference' => 'fc34aa790b378605e30389c42df89f017afa80dc',
+    'pretty_version' => 'v3.0.3',
+    'version' => '3.0.3.0',
+    'reference' => '90888751946cc0691ac625e211931ed4fa429452',
     'type' => 'library',
     'install_path' => __DIR__ . '/../',
     'aliases' => 

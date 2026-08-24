@@ -65,7 +65,7 @@ class ObjectCreationCompiler
                 } else {
                     // Private/protected property
                     $code[] = sprintf(
-                        '\AATXT\Vendor\DI\Definition\Resolver\ObjectCreator::setPrivatePropertyValue(%s, $object, \'%s\', %s);',
+                        '\DI\Definition\Resolver\ObjectCreator::setPrivatePropertyValue(%s, $object, \'%s\', %s);',
                         var_export($propertyInjection->getClassName(), true),
                         $propertyInjection->getPropertyName(),
                         $value
