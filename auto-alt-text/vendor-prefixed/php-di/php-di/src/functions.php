@@ -32,7 +32,7 @@ if (! function_exists('AATXT\Vendor\DI\create')) {
      * @param string|null $className Class name of the object.
      *                               If null, the name of the entry (in the container) will be used as class name.
      */
-    function create(string $className = null) : CreateDefinitionHelper
+    function create(?string $className = null) : CreateDefinitionHelper
     {
         return new CreateDefinitionHelper($className);
     }
@@ -45,7 +45,7 @@ if (! function_exists('AATXT\Vendor\DI\autowire')) {
      * @param string|null $className Class name of the object.
      *                               If null, the name of the entry (in the container) will be used as class name.
      */
-    function autowire(string $className = null) : AutowireDefinitionHelper
+    function autowire(?string $className = null) : AutowireDefinitionHelper
     {
         return new AutowireDefinitionHelper($className);
     }
@@ -115,12 +115,12 @@ if (! function_exists('AATXT\Vendor\DI\add')) {
      *
      * Example:
      *
-     *     'log.backends' => AATXT\Vendor\DI\add(AATXT\Vendor\DI\get('My\Custom\LogBackend'))
+     *     'log.backends' => \AATXT\Vendor\DI\add(\AATXT\Vendor\DI\get('My\Custom\LogBackend'))
      *
      * or:
      *
-     *     'log.backends' => AATXT\Vendor\DI\add([
-     *         AATXT\Vendor\DI\get('My\Custom\LogBackend')
+     *     'log.backends' => \AATXT\Vendor\DI\add([
+     *         DI\get('My\Custom\LogBackend')
      *     ])
      *
      * @param mixed|array $values A value or an array of values to add to the array.
@@ -143,7 +143,7 @@ if (! function_exists('AATXT\Vendor\DI\string')) {
      *
      * Example:
      *
-     *     'log.filename' => AATXT\Vendor\DI\string('{app.path}/app.log')
+     *     'log.filename' => \AATXT\Vendor\DI\string('{app.path}/app.log')
      *
      * @param string $expression A string expression. Use the `{}` placeholders to reference other container entries.
      *

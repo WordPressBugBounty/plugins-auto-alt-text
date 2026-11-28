@@ -265,6 +265,7 @@
                 "php": ">=7.4.0"
             },
             "time": "2021-11-05T16:50:12+00:00",
+            "published-time": "2021-11-05T16:53:52+00:00",
             "type": "library",
             "installation-source": "dist",
             "autoload": {

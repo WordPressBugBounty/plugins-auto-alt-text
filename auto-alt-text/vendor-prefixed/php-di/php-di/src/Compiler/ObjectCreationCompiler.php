@@ -65,7 +65,7 @@ class ObjectCreationCompiler
                 } else {
                     // Private/protected property
                     $code[] = sprintf(
-                        '\DI\Definition\Resolver\ObjectCreator::setPrivatePropertyValue(%s, $object, \'%s\', %s);',
+                        '\AATXT\Vendor\DI\Definition\Resolver\ObjectCreator::setPrivatePropertyValue(%s, $object, \'%s\', %s);',
                         var_export($propertyInjection->getClassName(), true),
                         $propertyInjection->getPropertyName(),
                         $value
@@ -99,7 +99,7 @@ class ObjectCreationCompiler
         return implode("\n        ", $code);
     }
 
-    public function resolveParameters(MethodInjection $definition = null, ReflectionMethod $method = null) : array
+    public function resolveParameters(?MethodInjection $definition = null, ?ReflectionMethod $method = null) : array
     {
         $args = [];
 
